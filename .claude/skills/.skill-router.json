@@ -2,6 +2,7 @@
   "server": "skill-router",
   "project": "port-why",
   "stubs": {
+    "port-why-release": "cedf6b25842a321f",
     "port-why-tasks": "3eda240d5a53ab87",
     "using-skill-router": "ca28a560dd984a84"
   }
