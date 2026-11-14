@@ -7,16 +7,14 @@ import '../data/port_repository.dart';
 import '../data/settings_store.dart';
 import '../models.dart';
 
-export '../data/settings_store.dart' show AppSettings, ScopeFilter;
-
-enum SortColumn { opened, port, project, tech, folder, pid }
+export '../data/settings_store.dart'
+    show AppSettings, LaunchSort, Motion, RefreshInterval, ScopeFilter, SortColumn;
 
 /// Holds the port list and everything the user can do to it: polling,
 /// filtering, sorting, killing.
 class PortsController extends ChangeNotifier {
   PortsController(
     this._repository, {
-    this.pollInterval = const Duration(seconds: 2),
     this.ownPid,
     FavoritesStore? favorites,
     SettingsStore? settings,
@@ -26,7 +24,9 @@ class PortsController extends ChangeNotifier {
   final PortRepository _repository;
   final FavoritesStore _store;
   final SettingsStore _settingsStore;
-  final Duration pollInterval;
+
+  /// How long the list waits between scans while it is live.
+  Duration get pollInterval => _settings.refresh.duration;
 
   /// This app's own pid, so it never offers to kill itself.
   final int? ownPid;
@@ -44,10 +44,10 @@ class PortsController extends ChangeNotifier {
   String _query = '';
   late AppSettings _settings = _settingsStore.load();
   late ScopeFilter _scope = _settings.defaultScope;
-  bool _includeUdp = false;
+  late bool _includeUdp = _settings.udpOnLaunch;
   bool _live = true;
-  SortColumn _sortColumn = SortColumn.opened;
-  bool _ascending = false;
+  late SortColumn _sortColumn = _settings.initialSort.$1;
+  late bool _ascending = _settings.initialSort.$2;
 
   /// What is watched until the user says otherwise: where dev servers
   /// usually land.
@@ -89,14 +89,21 @@ class PortsController extends ChangeNotifier {
   /// The user's preferences, as last saved.
   AppSettings get settings => _settings;
 
-  /// Changes the preferences and remembers them. They take effect the next
-  /// time they are read: a new default scope applies on the next launch, not
-  /// to the scope on screen now.
+  /// Changes the preferences and remembers them. Those that say how the app
+  /// starts (the scope, UDP, the sort) apply on the next launch, not to what
+  /// is on screen now. The refresh interval and what is traced apply at once.
   set settings(AppSettings value) {
     if (value == _settings) return;
+    final old = _settings;
     _settings = value;
     _settingsStore.save(value);
     notifyListeners();
+    if (value.refresh != old.refresh && _timer != null) _startTimer();
+    if (value.traceWsl != old.traceWsl || value.traceDocker != old.traceDocker) {
+      // What was worked out about a relay's ports depended on the old
+      // answer, so work it all out again.
+      refresh(fresh: true);
+    }
   }
 
   /// Ports worth watching whether or not anything holds them, lowest first.
@@ -112,6 +119,13 @@ class PortsController extends ChangeNotifier {
         if (other != port) other,
       if (favorite) port,
     ]..sort();
+    _store.save(_favorites);
+    notifyListeners();
+  }
+
+  /// Puts the favourites back to [defaultFavorites].
+  void resetFavorites() {
+    _favorites = [...defaultFavorites]..sort();
     _store.save(_favorites);
     notifyListeners();
   }
@@ -142,6 +156,11 @@ class PortsController extends ChangeNotifier {
   void start() {
     if (!isSupported) return;
     refresh();
+    _startTimer();
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
     _timer = Timer.periodic(pollInterval, (_) {
       if (_live && _scanning == null) refresh();
     });
@@ -170,6 +189,8 @@ class PortsController extends ChangeNotifier {
         final entries = await _repository.scan(
           includeUdp: _includeUdp,
           fresh: fresh,
+          traceWsl: _settings.traceWsl,
+          traceDocker: _settings.traceDocker,
         );
         if (_disposed) return;
         _entries = entries;
@@ -210,14 +231,19 @@ class PortsController extends ChangeNotifier {
   }
 
   /// Sorts by [column]; choosing the current column again flips the direction.
+  /// The order is remembered, for opening in the order last used.
   void sortBy(SortColumn column) {
     if (column == _sortColumn) {
       _ascending = !_ascending;
     } else {
       _sortColumn = column;
-      // Times read best newest first, ports lowest first and names A to Z.
-      _ascending = column != SortColumn.opened;
+      _ascending = column.startsAscending;
     }
+    _settings = _settings.copyWith(
+      lastSort: _sortColumn,
+      lastSortAscending: _ascending,
+    );
+    _settingsStore.save(_settings);
     _recompute();
   }
 

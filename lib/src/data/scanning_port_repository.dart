@@ -18,10 +18,20 @@ abstract class ScanningPortRepository implements PortRepository {
   Future<List<ScannedPort>> scanPorts(ScanRequest request);
 
   @override
-  Future<List<PortEntry>> scan({bool includeUdp = false, bool fresh = false}) async {
+  Future<List<PortEntry>> scan({
+    bool includeUdp = false,
+    bool fresh = false,
+    bool traceWsl = true,
+    bool traceDocker = true,
+  }) async {
     if (fresh) _known.clear();
     final scanned = await scanPorts(
-      ScanRequest(includeUdp: includeUdp, knownProcesses: _known.keys.toSet()),
+      ScanRequest(
+        includeUdp: includeUdp,
+        traceWsl: traceWsl,
+        traceDocker: traceDocker,
+        knownProcesses: _known.keys.toSet(),
+      ),
     );
 
     final alive = <String>{};

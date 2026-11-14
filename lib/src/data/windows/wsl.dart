@@ -31,9 +31,12 @@ const _field = '\x1f';
 ///
 /// Root is needed to see listeners owned by other users, docker-proxy among
 /// them. Nothing here changes any state.
+///
+/// The caller prefixes `LISTENERS=` and `CONTAINERS=` (1 or 0) to say which
+/// halves to run.
 const _inspectScript = r'''
 S=$(printf '\037')
-command -v ss >/dev/null 2>&1 && {
+[ "$LISTENERS" = 1 ] && command -v ss >/dev/null 2>&1 && {
   self=$(readlink /proc/self/ns/mnt)
   ss -H -ltnp 2>/dev/null | sed "s/^/L$S/"
   for pid in $(ss -H -ltnp 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u); do
@@ -52,7 +55,7 @@ command -v ss >/dev/null 2>&1 && {
       "$S" "$pid" "$S" "$start" "$S" "$exe" "$S" "$cwd" "$S" "$host" "$S" "$cid" "$S" "$cmd"
   done
 }
-command -v docker >/dev/null 2>&1 && {
+[ "$CONTAINERS" = 1 ] && command -v docker >/dev/null 2>&1 && {
   fmt='{{.ID}}'"$S"'{{.Names}}'"$S"'{{.Image}}'"$S"'{{.Ports}}'"$S"'{{.Label `com.docker.compose.project`}}'"$S"'{{.Label `com.docker.compose.project.working_dir`}}'
   timeout 3 docker ps --no-trunc --format "$fmt" 2>/dev/null |
     while IFS="$S" read -r id name image ports project dir; do
@@ -277,10 +280,24 @@ typedef WslInspection = ({List<WslReport> reports, bool complete});
 /// Inspects every running distribution at once. [complete] is false when any
 /// of them (or WSL itself) failed to answer in time, in which case an
 /// unattributed port may simply not have been looked up.
-Future<WslInspection> inspectWsl() async {
+///
+/// [listeners] asks for each distribution's listening processes and
+/// [containers] for its running Docker containers.
+Future<WslInspection> inspectWsl({
+  bool listeners = true,
+  bool containers = true,
+}) async {
   final distros = await runningDistros();
   if (distros == null) return (reports: const <WslReport>[], complete: false);
-  final reports = await Future.wait(distros.map(inspectDistro));
+  final reports = await Future.wait(
+    distros.map(
+      (distro) => inspectDistro(
+        distro,
+        listeners: listeners,
+        containers: containers,
+      ),
+    ),
+  );
   return (
     reports: reports.nonNulls.toList(),
     complete: !reports.contains(null),
@@ -318,10 +335,16 @@ Future<List<String>?> runningDistros() async {
 final _distroName = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
 
 /// Inspects one distribution, or null if it did not answer.
-Future<WslReport?> inspectDistro(String distro) async {
+Future<WslReport?> inspectDistro(
+  String distro, {
+  bool listeners = true,
+  bool containers = true,
+}) async {
   final result = await _runScript(
     distro,
-    _inspectScript,
+    'LISTENERS=${listeners ? 1 : 0}\n'
+    'CONTAINERS=${containers ? 1 : 0}\n'
+    '$_inspectScript',
     timeout: const Duration(seconds: 6),
   );
   if (result == null || result.exitCode != 0) return null;

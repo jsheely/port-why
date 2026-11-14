@@ -12,7 +12,8 @@ import 'wsl.dart' as wsl;
 
 /// Windows processes that hold ports on behalf of something else: the WSL
 /// localhost relay, and Docker Desktop's port forwarder.
-const _relays = {'wslrelay.exe', 'wslhost.exe', 'com.docker.backend.exe'};
+const _wslRelays = {'wslrelay.exe', 'wslhost.exe'};
+const _dockerRelays = {'com.docker.backend.exe'};
 
 /// Everything [scanWindows] finds, with ports that Windows attributes to a
 /// relay traced to the WSL process or Docker container really behind them.
@@ -28,10 +29,11 @@ Future<List<ScannedPort>> scanMachine(ScanRequest request) async {
   final unknown = <int>[];
   for (final (index, port) in ports.indexed) {
     final relay = port.process;
-    if (port.protocol != Protocol.tcp ||
-        !_relays.contains(relay.details.name.toLowerCase())) {
-      continue;
-    }
+    final name = relay.details.name.toLowerCase();
+    final traced =
+        (request.traceWsl && _wslRelays.contains(name)) ||
+        (request.traceDocker && _dockerRelays.contains(name));
+    if (port.protocol != Protocol.tcp || !traced) continue;
     final key =
         'relay:${relay.details.pid}:${port.port}:'
         '${port.openedAt?.microsecondsSinceEpoch}';
@@ -47,7 +49,10 @@ Future<List<ScannedPort>> scanMachine(ScanRequest request) async {
   }
   if (unknown.isEmpty) return ports;
 
-  final inspection = await wsl.inspectWsl();
+  final inspection = await wsl.inspectWsl(
+    listeners: request.traceWsl,
+    containers: request.traceDocker,
+  );
   final insights = _RelayedInsights();
   for (final index in unknown) {
     final port = ports[index];

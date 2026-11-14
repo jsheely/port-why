@@ -5,9 +5,22 @@ import '../models.dart';
 
 /// What the scan should cover. Sent to the scanning isolate.
 class ScanRequest {
-  const ScanRequest({this.includeUdp = false, this.knownProcesses = const {}});
+  const ScanRequest({
+    this.includeUdp = false,
+    this.traceWsl = true,
+    this.traceDocker = true,
+    this.knownProcesses = const {},
+  });
 
   final bool includeUdp;
+
+  /// Whether ports held by WSL's relay are traced to the Linux process
+  /// behind them. Only Windows has such a relay.
+  final bool traceWsl;
+
+  /// Whether ports held by Docker's forwarders are traced to the container
+  /// that publishes them.
+  final bool traceDocker;
 
   /// Keys of processes the caller already holds an insight for. Working out a
   /// project and framework touches the disk, so it is done once per process

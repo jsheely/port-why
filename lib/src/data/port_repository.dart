@@ -13,7 +13,14 @@ abstract interface class PortRepository {
 
   /// Every open port right now. With [fresh], anything remembered about
   /// processes from earlier scans is thrown away and worked out again.
-  Future<List<PortEntry>> scan({bool includeUdp = false, bool fresh = false});
+  /// [traceWsl] and [traceDocker] say whether a port held by a relay is
+  /// followed to the WSL process or container behind it.
+  Future<List<PortEntry>> scan({
+    bool includeUdp = false,
+    bool fresh = false,
+    bool traceWsl = true,
+    bool traceDocker = true,
+  });
 
   /// Kills the process that owns [entry].
   Future<KillResult> kill(PortEntry entry);
@@ -38,8 +45,12 @@ class UnsupportedPortRepository implements PortRepository {
   HostOs get os => HostOs.linux;
 
   @override
-  Future<List<PortEntry>> scan({bool includeUdp = false, bool fresh = false}) async =>
-      const [];
+  Future<List<PortEntry>> scan({
+    bool includeUdp = false,
+    bool fresh = false,
+    bool traceWsl = true,
+    bool traceDocker = true,
+  }) async => const [];
 
   @override
   Future<KillResult> kill(PortEntry entry) async => KillResult.failed;

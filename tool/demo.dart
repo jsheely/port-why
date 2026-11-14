@@ -31,7 +31,12 @@ class DemoPortRepository implements PortRepository {
   HostOs get os => HostOs.windows;
 
   @override
-  Future<List<PortEntry>> scan({bool includeUdp = false, bool fresh = false}) async => [
+  Future<List<PortEntry>> scan({
+    bool includeUdp = false,
+    bool fresh = false,
+    bool traceWsl = true,
+    bool traceDocker = true,
+  }) async => [
     for (final entry in _entries(_started))
       if ((includeUdp || entry.protocol == Protocol.tcp) &&
           !_stopped.contains(entry.ownerKey))

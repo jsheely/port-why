@@ -60,14 +60,25 @@ class FakePortRepository implements PortRepository {
 
   final killed = <PortEntry>[];
   final openedFolders = <String>[];
-  final scans = <({bool includeUdp, bool fresh})>[];
+  final scans =
+      <({bool includeUdp, bool fresh, bool traceWsl, bool traceDocker})>[];
 
   @override
   bool get isSupported => true;
 
   @override
-  Future<List<PortEntry>> scan({bool includeUdp = false, bool fresh = false}) async {
-    scans.add((includeUdp: includeUdp, fresh: fresh));
+  Future<List<PortEntry>> scan({
+    bool includeUdp = false,
+    bool fresh = false,
+    bool traceWsl = true,
+    bool traceDocker = true,
+  }) async {
+    scans.add((
+      includeUdp: includeUdp,
+      fresh: fresh,
+      traceWsl: traceWsl,
+      traceDocker: traceDocker,
+    ));
     return [
       for (final entry in entries)
         if (includeUdp || entry.protocol == Protocol.tcp) entry,

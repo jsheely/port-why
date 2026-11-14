@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../models.dart' show HostOs;
 import '../state/ports_controller.dart';
 import 'glass.dart';
 import 'theme.dart';
@@ -30,6 +32,101 @@ class _SettingsDialog extends StatelessWidget {
   final Animation<double> animation;
 
   static const _radius = 20.0;
+
+  void _change(AppSettings settings) => controller.settings = settings;
+
+  List<Widget> _settings(BuildContext context, AppSettings settings) {
+    final systemStillsMotion = MediaQuery.disableAnimationsOf(context);
+    const gap = SizedBox(height: 20);
+    return [
+      _Setting(
+        title: 'Open on',
+        detail: 'Which ports the list shows when Port Why starts.',
+        child: _Choices<ScopeFilter>(
+          values: ScopeFilter.values,
+          selected: settings.defaultScope,
+          labelOf: (scope) => scope.label,
+          onSelected: (scope) => _change(settings.copyWith(defaultScope: scope)),
+        ),
+      ),
+      gap,
+      _Setting(
+        title: 'Sorted by',
+        detail: 'The order the list opens in. Last used keeps whatever it '
+            'was sorted by when Port Why closed.',
+        child: _Choices<LaunchSort>(
+          values: LaunchSort.values,
+          selected: settings.launchSort,
+          labelOf: (sort) => sort.label,
+          onSelected: (sort) => _change(settings.copyWith(launchSort: sort)),
+        ),
+      ),
+      gap,
+      _Setting(
+        title: 'UDP on launch',
+        detail: 'Whether UDP ports are listed from the start, as well as TCP.',
+        child: _OnOff(
+          value: settings.udpOnLaunch,
+          onChanged: (on) => _change(settings.copyWith(udpOnLaunch: on)),
+        ),
+      ),
+      gap,
+      _Setting(
+        title: 'Refresh every',
+        detail: 'How often the list rescans while it is live. Longer is '
+            'lighter on the CPU and the battery.',
+        child: _Choices<RefreshInterval>(
+          values: RefreshInterval.values,
+          selected: settings.refresh,
+          labelOf: (interval) => interval.label,
+          onSelected: (interval) => _change(settings.copyWith(refresh: interval)),
+        ),
+      ),
+      gap,
+      _Setting(
+        title: 'Background motion',
+        detail: systemStillsMotion
+            ? 'Your system asks for reduced motion, so nothing moves '
+                  'whatever is chosen here.'
+            : 'Reduced redraws the drifting lights a third as often. Off '
+                  'stills them and skips entrances too.',
+        child: _Choices<Motion>(
+          values: Motion.values,
+          selected: settings.motion,
+          labelOf: (motion) => motion.label,
+          onSelected: (motion) => _change(settings.copyWith(motion: motion)),
+        ),
+      ),
+      gap,
+      if (controller.os == HostOs.windows) ...[
+        _Setting(
+          title: 'Look inside WSL',
+          detail: 'Follow ports held by the WSL relay to the Linux process '
+              'behind them. Off, they show as wslrelay.exe.',
+          child: _OnOff(
+            value: settings.traceWsl,
+            onChanged: (on) => _change(settings.copyWith(traceWsl: on)),
+          ),
+        ),
+        gap,
+      ],
+      _Setting(
+        title: 'Look inside Docker',
+        detail: 'Follow ports held by Docker to the container that publishes '
+            'them. Off, they show as Docker\'s own forwarder.',
+        child: _OnOff(
+          value: settings.traceDocker,
+          onChanged: (on) => _change(settings.copyWith(traceDocker: on)),
+        ),
+      ),
+      gap,
+      _Setting(
+        title: 'Favourites',
+        detail: 'Ports watched in the bar whether or not anything holds them.',
+        child: _Favorites(controller: controller),
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,15 +171,14 @@ class _SettingsDialog extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 18),
-              _Setting(
-                title: 'Open on',
-                detail: 'Which ports the list shows when Port Why starts.',
-                child: _Choices<ScopeFilter>(
-                  values: ScopeFilter.values,
-                  selected: settings.defaultScope,
-                  labelOf: (scope) => scope.label,
-                  onSelected: (scope) => controller.settings =
-                      settings.copyWith(defaultScope: scope),
+              // Taller than a short window: the settings scroll beneath the
+              // heading.
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: _settings(context, settings),
+                  ),
                 ),
               ),
             ],
@@ -230,6 +326,133 @@ class _Choices<T> extends StatelessWidget {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// A yes-or-no setting, as the same pills as the others.
+class _OnOff extends StatelessWidget {
+  const _OnOff({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => _Choices<bool>(
+    values: const [true, false],
+    selected: value,
+    labelOf: (on) => on ? 'On' : 'Off',
+    onSelected: onChanged,
+  );
+}
+
+/// The favourite ports, each with a way to drop it, a box to add another,
+/// and a way back to the ports Port Why starts with.
+class _Favorites extends StatefulWidget {
+  const _Favorites({required this.controller});
+
+  final PortsController controller;
+
+  @override
+  State<_Favorites> createState() => _FavoritesState();
+}
+
+class _FavoritesState extends State<_Favorites> {
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _add(String value) {
+    final port = int.tryParse(value);
+    if (port != null) widget.controller.setFavorite(port, true);
+    _text.clear();
+    // Ready for the next one.
+    _focus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dim = scheme.onSurfaceVariant;
+    final controller = widget.controller;
+    final favorites = controller.favorites;
+    final isDefault =
+        favorites.length == PortsController.defaultFavorites.length &&
+        PortsController.defaultFavorites.every(favorites.contains);
+    final style = mono.copyWith(fontSize: 12.5, color: scheme.onSurface);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final port in favorites)
+              Container(
+                height: 32,
+                padding: const EdgeInsets.only(left: 12, right: 2),
+                decoration: well(radius: 18),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(':$port', style: style),
+                    IconButton(
+                      tooltip: 'Stop watching $port',
+                      icon: const Icon(Icons.close_rounded, size: 15),
+                      color: dim,
+                      padding: EdgeInsets.zero,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size.square(28),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => controller.setFavorite(port, false),
+                    ),
+                  ],
+                ),
+              ),
+            Container(
+              width: 96,
+              height: 32,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.center,
+              decoration: well(radius: 18, edge: Neon.cyan.withValues(alpha: 0.4)),
+              child: TextField(
+                controller: _text,
+                focusNode: _focus,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(5),
+                ],
+                onSubmitted: _add,
+                style: style,
+                cursorColor: Neon.cyan.withValues(alpha: 0.75),
+                decoration: InputDecoration.collapsed(
+                  hintText: 'add port',
+                  hintStyle: style.copyWith(color: dim.withValues(alpha: 0.75)),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextButton.icon(
+          onPressed: isDefault ? null : controller.resetFavorites,
+          icon: const Icon(Icons.restart_alt_rounded, size: 16),
+          label: Text(
+            'Reset to ${PortsController.defaultFavorites.join(', ')}',
+          ),
+          style: TextButton.styleFrom(foregroundColor: Neon.cyan),
+        ),
       ],
     );
   }

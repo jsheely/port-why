@@ -5,6 +5,7 @@ import 'dart:ui' show ClipOp;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../data/settings_store.dart' show Motion;
 import 'theme.dart';
 
 /// Time for everything that moves without being asked to: the backdrop, the
@@ -12,7 +13,8 @@ import 'theme.dart';
 ///
 /// It is one clock so that all of it stops together, which it does while the
 /// window is in the background (every frame redraws the whole window, and
-/// nobody is watching) and when the system asks for reduced motion.
+/// nobody is watching), when the system asks for reduced motion, and when the
+/// user turns motion off.
 class AmbientClock extends ChangeNotifier implements ValueListenable<double> {
   AmbientClock._();
 
@@ -38,17 +40,22 @@ class AmbientClock extends ChangeNotifier implements ValueListenable<double> {
 
 /// Owns the [AmbientClock] for everything beneath it.
 class Ambient extends StatefulWidget {
-  const Ambient({super.key, required this.child});
+  const Ambient({super.key, this.motion = Motion.full, required this.child});
+
+  /// How much moves, as the user chose.
+  final Motion motion;
 
   final Widget child;
 
   static AmbientClock of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_AmbientScope>()!.clock;
 
-  /// False when the system asks for reduced motion, in which case entrances
-  /// and other flourishes are skipped too.
+  /// False when the system asks for reduced motion or the user turned motion
+  /// off, in which case entrances and other flourishes are skipped too.
   static bool allowsMotion(BuildContext context) =>
-      !MediaQuery.disableAnimationsOf(context);
+      !MediaQuery.disableAnimationsOf(context) &&
+      context.dependOnInheritedWidgetOfExactType<_AmbientScope>()?.motion !=
+          Motion.off;
 
   @override
   State<Ambient> createState() => _AmbientState();
@@ -63,7 +70,14 @@ class _AmbientState extends State<Ambient> {
   /// renderer every frame redraws the whole window. Drifting lights look the
   /// same at half that, for half the work.
   Timer? _timer;
-  static const _step = Duration(milliseconds: 33);
+
+  /// What [_timer] ticks at, or null while it is stopped.
+  Duration? _timerStep;
+  static const _fullStep = Duration(milliseconds: 33);
+
+  /// A third as many frames, for Motion.reduced: the lights drift slowly
+  /// enough that it still reads as drifting.
+  static const _reducedStep = Duration(milliseconds: 100);
   bool _foreground = true;
 
   @override
@@ -85,22 +99,33 @@ class _AmbientState extends State<Ambient> {
     _sync();
   }
 
+  @override
+  void didUpdateWidget(Ambient old) {
+    super.didUpdateWidget(old);
+    if (old.motion != widget.motion) _sync();
+  }
+
   void _sync() {
-    final run = _foreground && Ambient.allowsMotion(context);
-    if (run == (_timer != null)) return;
-    if (run) {
-      _timer = Timer.periodic(_step, (_) => _tick());
-    } else {
-      _timer?.cancel();
-      _timer = null;
-    }
-    _clock._setRunning(run);
+    final run =
+        _foreground &&
+        widget.motion != Motion.off &&
+        !MediaQuery.disableAnimationsOf(context);
+    final step = !run
+        ? null
+        : widget.motion == Motion.reduced
+        ? _reducedStep
+        : _fullStep;
+    if (step == _timerStep) return;
+    _timer?.cancel();
+    _timer = step == null ? null : Timer.periodic(step, (_) => _tick(step));
+    _timerStep = step;
+    if (run != _clock.isRunning) _clock._setRunning(run);
   }
 
   // Counted in steps rather than read off a stopwatch: if the app is too busy
   // to keep up, ambient time simply runs a little slow.
-  void _tick() => _clock._advanceTo(
-    _clock.value + _step.inMicroseconds / Duration.microsecondsPerSecond,
+  void _tick(Duration step) => _clock._advanceTo(
+    _clock.value + step.inMicroseconds / Duration.microsecondsPerSecond,
   );
 
   @override
@@ -112,17 +137,26 @@ class _AmbientState extends State<Ambient> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _AmbientScope(clock: _clock, child: widget.child);
+  Widget build(BuildContext context) => _AmbientScope(
+    clock: _clock,
+    motion: widget.motion,
+    child: widget.child,
+  );
 }
 
 class _AmbientScope extends InheritedWidget {
-  const _AmbientScope({required this.clock, required super.child});
+  const _AmbientScope({
+    required this.clock,
+    required this.motion,
+    required super.child,
+  });
 
   final AmbientClock clock;
+  final Motion motion;
 
   @override
-  bool updateShouldNotify(_AmbientScope old) => old.clock != clock;
+  bool updateShouldNotify(_AmbientScope old) =>
+      old.clock != clock || old.motion != motion;
 }
 
 //// The night city behind the glass: slow lights adrift over a grid, swept by

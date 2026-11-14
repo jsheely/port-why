@@ -118,6 +118,7 @@ Future<List<ScannedPort>> scanPosix(ScanRequest request, HostOs os) async {
       ? await _snapshotMacos(request)
       : _snapshotLinux(request);
   final ports = assemblePorts(request, snapshot, os);
+  if (!request.traceDocker) return ports;
   return traceContainers(request, ports, docker.runningContainers);
 }
 

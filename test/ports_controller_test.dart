@@ -191,6 +191,15 @@ void main() {
       expect(store.load(), [3000, 4200, 5173]);
     });
 
+    test('can be put back to the defaults', () {
+      final store = MemoryFavoritesStore([9229]);
+      controller = PortsController(FakePortRepository([]), favorites: store);
+      addTearDown(controller.dispose);
+      controller.resetFavorites();
+      expect(controller.favorites, PortsController.defaultFavorites);
+      expect(store.load(), PortsController.defaultFavorites);
+    });
+
     test('saved ones replace the defaults, even when there are none', () {
       for (final saved in [<int>[], [9229, 80]]) {
         final restored = PortsController(
@@ -257,6 +266,98 @@ void main() {
       expect(store.load(), const AppSettings());
       File(store.path).writeAsStringSync('{not json');
       expect(store.load(), const AppSettings());
+    });
+
+    test('every setting survives the file', () {
+      final sandbox = Sandbox();
+      addTearDown(sandbox.dispose);
+      final store = FileSettingsStore(p.join(sandbox.root, 'settings.json'));
+      const changed = AppSettings(
+        defaultScope: ScopeFilter.apps,
+        refresh: RefreshInterval.tenSeconds,
+        udpOnLaunch: true,
+        motion: Motion.reduced,
+        launchSort: LaunchSort.port,
+        lastSort: SortColumn.folder,
+        lastSortAscending: true,
+        traceWsl: false,
+        traceDocker: false,
+      );
+      store.save(changed);
+      expect(store.load(), changed);
+      // An interval this version does not offer falls back.
+      File(store.path).writeAsStringSync('{"refreshSeconds": 3, "udpOnLaunch": "yes"}');
+      expect(store.load(), const AppSettings());
+    });
+
+    test('UDP is listed from the start when the settings say so', () async {
+      repository = FakePortRepository([
+        entry(port: 80),
+        entry(port: 5353, protocol: Protocol.udp),
+      ]);
+      controller = PortsController(
+        repository,
+        settings: MemorySettingsStore(const AppSettings(udpOnLaunch: true)),
+      );
+      addTearDown(controller.dispose);
+      await controller.refresh();
+      expect(controller.includeUdp, isTrue);
+      expect(ports(), [80, 5353]);
+    });
+
+    test('the deck opens in the last order used, which is remembered', () {
+      final store = MemorySettingsStore();
+      controller = PortsController(FakePortRepository([]), settings: store);
+      addTearDown(controller.dispose);
+      controller
+        ..sortBy(SortColumn.port)
+        ..sortBy(SortColumn.port);
+      final reopened = PortsController(FakePortRepository([]), settings: store);
+      addTearDown(reopened.dispose);
+      expect(reopened.sortColumn, SortColumn.port);
+      expect(reopened.ascending, isFalse);
+    });
+
+    test('a chosen launch order wins over the last one used', () {
+      controller = PortsController(
+        FakePortRepository([]),
+        settings: MemorySettingsStore(
+          const AppSettings(
+            launchSort: LaunchSort.project,
+            lastSort: SortColumn.pid,
+          ),
+        ),
+      );
+      addTearDown(controller.dispose);
+      expect(controller.sortColumn, SortColumn.project);
+      expect(controller.ascending, isTrue);
+    });
+
+    // testWidgets for its fake clock: the poll timer runs on it.
+    testWidgets('the refresh interval applies at once', (tester) async {
+      final repository = FakePortRepository([]);
+      final controller = PortsController(repository)..start();
+      await tester.pump(const Duration(seconds: 4));
+      final before = repository.scans.length;
+      expect(before, 3, reason: 'the first scan, then one every 2 s');
+      controller.settings = controller.settings.copyWith(
+        refresh: RefreshInterval.tenSeconds,
+      );
+      await tester.pump(const Duration(seconds: 9));
+      expect(repository.scans.length, before);
+      await tester.pump(const Duration(seconds: 1));
+      expect(repository.scans.length, before + 1);
+      // Before the test ends, which checks no timer is left running.
+      controller.dispose();
+    });
+
+    test('turning tracing off rescans from scratch, and says so', () async {
+      await load([entry(port: 80)]);
+      controller.settings = controller.settings.copyWith(traceDocker: false);
+      await controller.refresh();
+      final scan = repository.scans.firstWhere((scan) => !scan.traceDocker);
+      expect(scan.fresh, isTrue);
+      expect(scan.traceWsl, isTrue);
     });
   });
 
@@ -419,6 +520,10 @@ class _ThrowingRepository extends FakePortRepository {
   bool fail = true;
 
   @override
-  Future<List<PortEntry>> scan({bool includeUdp = false, bool fresh = false}) =>
-      fail ? Future.error(StateError('no access')) : super.scan();
+  Future<List<PortEntry>> scan({
+    bool includeUdp = false,
+    bool fresh = false,
+    bool traceWsl = true,
+    bool traceDocker = true,
+  }) => fail ? Future.error(StateError('no access')) : super.scan();
 }

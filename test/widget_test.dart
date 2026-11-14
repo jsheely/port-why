@@ -6,6 +6,8 @@ import 'package:port_why/src/app.dart';
 import 'package:port_why/src/data/favorites_store.dart';
 import 'package:port_why/src/data/settings_store.dart';
 import 'package:port_why/src/models.dart';
+import 'package:port_why/src/ui/ambient.dart';
+import 'package:port_why/src/ui/home_page.dart';
 import 'package:port_why/src/ui/tech_icon.dart';
 import 'package:port_why/src/ui/title_bar.dart';
 
@@ -549,6 +551,45 @@ void main() {
       ));
       await settle(tester);
       expect(portsShown(tester), unorderedEquals([5173, 5174, 8000]));
+    });
+
+    testWidgets('favourites are dropped, added and reset in the panel', (tester) async {
+      final store = MemoryFavoritesStore();
+      openWindow(tester);
+      await tester.pumpWidget(PortWhyApp(repository: repository, favorites: store));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Settings (Ctrl+,)'));
+      await settle(tester);
+
+      // The last setting: below the fold in a window this size.
+      await tester.ensureVisible(find.textContaining('Reset to'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Stop watching 3000'));
+      await tester.pump();
+      expect(store.load(), [5173, 8080]);
+
+      await tester.enterText(find.widgetWithText(TextField, 'add port'), '9229');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(store.load(), [5173, 8080, 9229]);
+
+      await tester.ensureVisible(find.textContaining('Reset to'));
+      await tester.pump();
+      await tester.tap(find.textContaining('Reset to'));
+      await tester.pump();
+      expect(store.load(), [3000, 5173, 8080]);
+    });
+
+    testWidgets('motion off stills the backdrop', (tester) async {
+      openWindow(tester);
+      await tester.pumpWidget(PortWhyApp(
+        repository: repository,
+        settings: MemorySettingsStore(const AppSettings(motion: Motion.off)),
+      ));
+      await settle(tester);
+      final context = tester.element(find.byType(HomePage));
+      expect(Ambient.of(context).isRunning, isFalse);
+      expect(Ambient.allowsMotion(context), isFalse);
     });
   });
 

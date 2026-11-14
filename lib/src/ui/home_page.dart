@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show pid;
 import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind, lerpDouble;
 
@@ -7,9 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../data/favorites_store.dart';
-import '../data/port_repository.dart';
-import '../data/settings_store.dart';
 import '../models.dart';
 import '../state/ports_controller.dart';
 import 'ambient.dart';
@@ -22,28 +18,17 @@ import 'theme.dart';
 import 'title_bar.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({
-    super.key,
-    required this.repository,
-    this.favorites,
-    this.settings,
-  });
+  const HomePage({super.key, required this.controller});
 
-  final PortRepository repository;
-  final FavoritesStore? favorites;
-  final SettingsStore? settings;
+  /// Owned by the app. The page starts its polling.
+  final PortsController controller;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
-  late final PortsController _controller = PortsController(
-    widget.repository,
-    ownPid: pid,
-    favorites: widget.favorites,
-    settings: widget.settings,
-  );
+  PortsController get _controller => widget.controller;
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
 
@@ -86,7 +71,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   void dispose() {
     _boot.dispose();
     _spin.dispose();
-    _controller.dispose();
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -1261,15 +1245,6 @@ class _SortBar extends StatefulWidget {
 }
 
 class _SortBarState extends State<_SortBar> {
-  static const _labels = {
-    SortColumn.opened: 'Opened',
-    SortColumn.port: 'Port',
-    SortColumn.project: 'Project',
-    SortColumn.tech: 'Opened by',
-    SortColumn.folder: 'Folder',
-    SortColumn.pid: 'PID',
-  };
-
   static const _sliding = Duration(milliseconds: 240);
 
   /// How long the pointer may stray off the bar before it shuts, so that a
@@ -1324,11 +1299,11 @@ class _SortBarState extends State<_SortBar> {
                 ),
               ),
             ),
-            for (final MapEntry(key: column, value: label) in _labels.entries)
+            for (final column in SortColumn.values)
               _slideOut(
                 isOut: _isOpen || controller.sortColumn == column,
                 child: _SortChip(
-                  label: label,
+                  label: column.label,
                   isSorted: controller.sortColumn == column,
                   ascending: controller.ascending,
                   onTap: () => controller.sortBy(column),
