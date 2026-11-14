@@ -4,26 +4,12 @@ import 'package:flutter/foundation.dart';
 
 import '../data/favorites_store.dart';
 import '../data/port_repository.dart';
+import '../data/settings_store.dart';
 import '../models.dart';
 
+export '../data/settings_store.dart' show AppSettings, ScopeFilter;
+
 enum SortColumn { opened, port, project, tech, folder, pid }
-
-enum ScopeFilter {
-  all('All'),
-  projects('Projects'),
-  apps('Apps'),
-  system('System');
-
-  const ScopeFilter(this.label);
-  final String label;
-
-  bool admits(PortEntry entry) => switch (this) {
-    all => true,
-    projects => entry.category == PortCategory.project,
-    apps => entry.category == PortCategory.app,
-    system => entry.category == PortCategory.system,
-  };
-}
 
 /// Holds the port list and everything the user can do to it: polling,
 /// filtering, sorting, killing.
@@ -33,10 +19,13 @@ class PortsController extends ChangeNotifier {
     this.pollInterval = const Duration(seconds: 2),
     this.ownPid,
     FavoritesStore? favorites,
-  }) : _store = favorites ?? MemoryFavoritesStore();
+    SettingsStore? settings,
+  }) : _store = favorites ?? MemoryFavoritesStore(),
+       _settingsStore = settings ?? MemorySettingsStore();
 
   final PortRepository _repository;
   final FavoritesStore _store;
+  final SettingsStore _settingsStore;
   final Duration pollInterval;
 
   /// This app's own pid, so it never offers to kill itself.
@@ -53,7 +42,8 @@ class PortsController extends ChangeNotifier {
   Map<ScopeFilter, int> _counts = const {};
 
   String _query = '';
-  ScopeFilter _scope = ScopeFilter.all;
+  late AppSettings _settings = _settingsStore.load();
+  late ScopeFilter _scope = _settings.defaultScope;
   bool _includeUdp = false;
   bool _live = true;
   SortColumn _sortColumn = SortColumn.opened;
@@ -95,6 +85,19 @@ class PortsController extends ChangeNotifier {
   bool get isLive => _live;
   SortColumn get sortColumn => _sortColumn;
   bool get ascending => _ascending;
+
+  /// The user's preferences, as last saved.
+  AppSettings get settings => _settings;
+
+  /// Changes the preferences and remembers them. They take effect the next
+  /// time they are read: a new default scope applies on the next launch, not
+  /// to the scope on screen now.
+  set settings(AppSettings value) {
+    if (value == _settings) return;
+    _settings = value;
+    _settingsStore.save(value);
+    notifyListeners();
+  }
 
   /// Ports worth watching whether or not anything holds them, lowest first.
   List<int> get favorites => _favorites;

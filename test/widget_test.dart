@@ -4,8 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:port_why/src/app.dart';
 import 'package:port_why/src/data/favorites_store.dart';
+import 'package:port_why/src/data/settings_store.dart';
 import 'package:port_why/src/models.dart';
-import 'package:port_why/src/state/ports_controller.dart';
 import 'package:port_why/src/ui/tech_icon.dart';
 import 'package:port_why/src/ui/title_bar.dart';
 
@@ -508,6 +508,47 @@ void main() {
       expect(favorite(445), findsOneWidget);
       expect(favorite(9000), findsOneWidget);
       expect(favorite(3000), findsNothing);
+    });
+  });
+
+  group('settings', () {
+    testWidgets('the default scope is chosen in the panel and saved', (tester) async {
+      final store = MemorySettingsStore();
+      openWindow(tester);
+      await tester.pumpWidget(PortWhyApp(repository: repository, settings: store));
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('Settings (Ctrl+,)'));
+      await settle(tester);
+      expect(find.text('OPEN ON'), findsOneWidget);
+      await tester.tap(find.text('Projects').last);
+      await tester.pump();
+      expect(store.load().defaultScope, ScopeFilter.projects);
+      // The list on screen keeps its scope until the next launch.
+      expect(portsShown(tester), hasLength(5));
+
+      await tester.tap(find.byTooltip('Close'));
+      await settle(tester);
+      expect(find.text('OPEN ON'), findsNothing);
+    });
+
+    testWidgets('Ctrl+, opens the panel', (tester) async {
+      await pumpApp(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await settle(tester);
+      expect(find.text('OPEN ON'), findsOneWidget);
+    });
+
+    testWidgets('the app opens on the saved default scope', (tester) async {
+      openWindow(tester);
+      await tester.pumpWidget(PortWhyApp(
+        repository: repository,
+        settings: MemorySettingsStore(const AppSettings(defaultScope: ScopeFilter.projects)),
+      ));
+      await settle(tester);
+      expect(portsShown(tester), unorderedEquals([5173, 5174, 8000]));
     });
   });
 

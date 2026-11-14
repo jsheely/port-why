@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../data/favorites_store.dart';
 import '../data/port_repository.dart';
+import '../data/settings_store.dart';
 import '../models.dart';
 import '../state/ports_controller.dart';
 import 'ambient.dart';
@@ -16,14 +17,21 @@ import 'format.dart';
 import 'glass.dart';
 import 'kill_dialog.dart';
 import 'port_deck.dart';
+import 'settings_dialog.dart';
 import 'theme.dart';
 import 'title_bar.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.repository, this.favorites});
+  const HomePage({
+    super.key,
+    required this.repository,
+    this.favorites,
+    this.settings,
+  });
 
   final PortRepository repository;
   final FavoritesStore? favorites;
+  final SettingsStore? settings;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -34,6 +42,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     widget.repository,
     ownPid: pid,
     favorites: widget.favorites,
+    settings: widget.settings,
   );
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
@@ -103,6 +112,18 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _controller.refresh(fresh: true);
   }
 
+  bool _settingsOpen = false;
+
+  Future<void> _openSettings() async {
+    if (_settingsOpen) return;
+    _settingsOpen = true;
+    try {
+      await showSettings(context, _controller);
+    } finally {
+      _settingsOpen = false;
+    }
+  }
+
   void _toggle(PortEntry entry) => setState(() {
     if (!_expanded.remove(entry.id)) _expanded.add(entry.id);
   });
@@ -164,6 +185,10 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
             _searchFocus.requestFocus,
         const SingleActivator(LogicalKeyboardKey.keyR, meta: true): _rescan,
+        const SingleActivator(LogicalKeyboardKey.comma, control: true):
+            _openSettings,
+        const SingleActivator(LogicalKeyboardKey.comma, meta: true):
+            _openSettings,
         const SingleActivator(LogicalKeyboardKey.escape): _clearSearch,
       },
       child: Focus(
@@ -201,6 +226,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                           spin: _spin,
                           onClear: _clearSearch,
                           onRescan: _rescan,
+                          onSettings: _openSettings,
                           onShowPort: _showPort,
                         ),
                         placeholder: _Placeholder(
@@ -246,6 +272,7 @@ class _ControlPanel extends StatelessWidget {
     required this.spin,
     required this.onClear,
     required this.onRescan,
+    required this.onSettings,
     required this.onShowPort,
   });
 
@@ -257,6 +284,7 @@ class _ControlPanel extends StatelessWidget {
   final Animation<double> spin;
   final VoidCallback onClear;
   final VoidCallback onRescan;
+  final VoidCallback onSettings;
   final ValueChanged<int> onShowPort;
 
   /// Narrower than these and the brand gives its room to the search: first
@@ -322,6 +350,14 @@ class _ControlPanel extends StatelessWidget {
       ),
       onPressed: onRescan,
     );
+    final settings = IconButton(
+      tooltip: 'Settings (Ctrl+,)',
+      color: Neon.cyan,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+      icon: const Icon(Icons.tune_rounded),
+      onPressed: onSettings,
+    );
     Widget sideways(Widget child) => SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: child,
@@ -335,6 +371,7 @@ class _ControlPanel extends StatelessWidget {
         TitleBarControl(child: live),
         const SizedBox(width: 2),
         TitleBarControl(child: rescan),
+        TitleBarControl(child: settings),
       ],
     );
 

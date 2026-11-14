@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'data/favorites_store.dart';
 import 'data/port_repository.dart';
+import 'data/settings_store.dart';
 import 'ui/ambient.dart';
 import 'ui/home_page.dart';
 import 'ui/theme.dart';
@@ -12,6 +13,7 @@ class PortWhyApp extends StatelessWidget {
     super.key,
     required this.repository,
     this.favorites,
+    this.settings,
     this.drawsWindowButtons,
   });
 
@@ -19,6 +21,10 @@ class PortWhyApp extends StatelessWidget {
 
   /// Where favourite ports are kept. Left out, they last only for this run.
   final FavoritesStore? favorites;
+
+  /// Where the user's preferences are kept. Left out, they last only for
+  /// this run.
+  final SettingsStore? settings;
 
   /// Whether the window's buttons are the app's to draw. Left out, they are
   /// on Windows alone; macOS and Linux keep their own title bar.
@@ -35,7 +41,11 @@ class PortWhyApp extends StatelessWidget {
       builder: (context, child) => Ambient(
         child: WindowFrame(drawsButtons: drawsWindowButtons, child: child!),
       ),
-      home: HomePage(repository: repository, favorites: favorites),
+      home: HomePage(
+        repository: repository,
+        favorites: favorites,
+        settings: settings,
+      ),
     );
   }
 }

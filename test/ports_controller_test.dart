@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:port_why/src/data/favorites_store.dart';
+import 'package:port_why/src/data/settings_store.dart';
 import 'package:port_why/src/models.dart';
 import 'package:port_why/src/state/ports_controller.dart';
 
@@ -210,6 +211,52 @@ void main() {
       expect(store.load(), [3000, 8443]);
       File(store.path).writeAsStringSync('{not json');
       expect(store.load(), isNull);
+    });
+  });
+
+  group('settings', () {
+    test('the deck opens on the saved default scope', () async {
+      final store = MemorySettingsStore(
+        const AppSettings(defaultScope: ScopeFilter.projects),
+      );
+      controller = PortsController(
+        FakePortRepository([
+          entry(port: 5173, project: 'shop'),
+          entry(port: 445, pid: 4, category: PortCategory.system),
+        ]),
+        settings: store,
+      );
+      addTearDown(controller.dispose);
+      await controller.refresh();
+      expect(controller.scope, ScopeFilter.projects);
+      expect(ports(), [5173]);
+    });
+
+    test('are saved when changed, without moving the scope on screen', () {
+      final store = MemorySettingsStore();
+      controller = PortsController(FakePortRepository([]), settings: store);
+      addTearDown(controller.dispose);
+      expect(controller.scope, ScopeFilter.all);
+      controller.settings = controller.settings.copyWith(
+        defaultScope: ScopeFilter.apps,
+      );
+      expect(store.load().defaultScope, ScopeFilter.apps);
+      expect(controller.scope, ScopeFilter.all);
+    });
+
+    test('survive in a file, and anything unreadable means the defaults', () {
+      final sandbox = Sandbox();
+      addTearDown(sandbox.dispose);
+      final store = FileSettingsStore(p.join(sandbox.root, 'Port Why', 'settings.json'));
+      expect(store.load(), const AppSettings());
+      store.save(const AppSettings(defaultScope: ScopeFilter.system));
+      expect(store.load().defaultScope, ScopeFilter.system);
+      // A setting this version does not know is ignored, and one it no
+      // longer recognises falls back.
+      File(store.path).writeAsStringSync('{"defaultScope": "gone", "later": 1}');
+      expect(store.load(), const AppSettings());
+      File(store.path).writeAsStringSync('{not json');
+      expect(store.load(), const AppSettings());
     });
   });
 

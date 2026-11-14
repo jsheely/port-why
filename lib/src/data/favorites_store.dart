@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'settings_store.dart';
+
 /// Where the favourite ports are kept between runs.
 abstract interface class FavoritesStore {
   /// The saved ports, or null if none were ever saved.
@@ -12,27 +14,10 @@ abstract interface class FavoritesStore {
 }
 
 FavoritesStore createFavoritesStore() {
-  final folder = _settingsFolder(Platform.environment);
+  final folder = settingsFolder(Platform.environment);
   return folder == null
       ? MemoryFavoritesStore()
       : FileFavoritesStore(p.join(folder, 'favorites.json'));
-}
-
-/// Where each system expects an app to keep its settings.
-String? _settingsFolder(Map<String, String> environment) {
-  final home = environment['HOME'];
-  if (Platform.isWindows) {
-    final appData = environment['APPDATA'];
-    return appData == null ? null : p.join(appData, 'Port Why');
-  }
-  if (Platform.isMacOS) {
-    return home == null
-        ? null
-        : p.join(home, 'Library', 'Application Support', 'Port Why');
-  }
-  final config =
-      environment['XDG_CONFIG_HOME'] ?? (home == null ? null : p.join(home, '.config'));
-  return config == null ? null : p.join(config, 'port-why');
 }
 
 /// Forgets everything when the app closes.
