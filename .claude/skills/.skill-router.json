@@ -1,0 +1,8 @@
+{
+  "server": "skill-router",
+  "project": "port-why",
+  "stubs": {
+    "port-why-tasks": "3eda240d5a53ab87",
+    "using-skill-router": "ca28a560dd984a84"
+  }
+}
