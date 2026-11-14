@@ -5,6 +5,7 @@
 #include <windowsx.h>
 
 #include "resource.h"
+#include "window_placement.h"
 
 namespace {
 
@@ -204,17 +205,34 @@ bool Win32Window::Create(const std::wstring& title,
   const wchar_t* window_class =
       WindowClassRegistrar::GetInstance()->GetWindowClass();
 
-  const POINT target_point = {static_cast<LONG>(origin.x),
-                              static_cast<LONG>(origin.y)};
-  HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
-  UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
-  double scale_factor = dpi / 96.0;
+  // Open where the window was last closed, if that is still on screen;
+  // otherwise at |origin| and |size| on the default monitor. The saved
+  // bounds are already in physical pixels on the monitor they belong to, so
+  // creating the window there gives it that monitor's scale from the start.
+  std::optional<SavedPlacement> saved = LoadWindowPlacement();
+  int x, y, width, height;
+  if (saved) {
+    x = saved->bounds.left;
+    y = saved->bounds.top;
+    width = saved->bounds.right - saved->bounds.left;
+    height = saved->bounds.bottom - saved->bounds.top;
+    show_maximized_ = saved->maximized;
+  } else {
+    const POINT target_point = {static_cast<LONG>(origin.x),
+                                static_cast<LONG>(origin.y)};
+    HMONITOR monitor =
+        MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
+    UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+    double scale_factor = dpi / 96.0;
+    x = Scale(origin.x, scale_factor);
+    y = Scale(origin.y, scale_factor);
+    width = Scale(size.width, scale_factor);
+    height = Scale(size.height, scale_factor);
+  }
 
-  HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      nullptr, nullptr, GetModuleHandle(nullptr), this);
+  HWND window = CreateWindow(window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+                             x, y, width, height, nullptr, nullptr,
+                             GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
@@ -226,7 +244,8 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_,
+                    show_maximized_ ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
 }
 
 // static
@@ -255,7 +274,16 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_ENDSESSION:
+      // Signing out or shutting down ends the app without destroying the
+      // window.
+      if (wparam) {
+        SaveWindowPlacement(hwnd);
+      }
+      return 0;
+
     case WM_DESTROY:
+      SaveWindowPlacement(hwnd);
       window_handle_ = nullptr;
       Destroy();
       if (quit_on_close_) {
