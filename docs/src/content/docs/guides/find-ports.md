@@ -11,13 +11,13 @@ Use the **Projects**, **Apps**, and **System** scope controls to narrow the deck
 
 ## Sort the results
 
-Choose an order from the sort bar. Choose the same order again to reverse it. The default is most recently opened first, then port number, then project.
+Choose an order from the sort bar. Choose the same order again to reverse it. The default is most recently opened first, then port number, then project. Port Why reopens in the order you last used; [Settings](../../reference/settings/) can pick a fixed order instead.
 
 macOS and Linux do not record port bind times, so sorting by **Opened** falls back to port number, lowest first.
 
 ## Keep frequently used ports close
 
-Favorites pin port numbers to the top bar. Click one to find what currently owns it. Add or remove favorites using the star on a card or the controls in the favorites bar. Favorites survive an uninstall.
+Favorites pin port numbers to the top bar. Click one to find what currently owns it. Add or remove favorites using the star on a card or the controls in the favorites bar. Favorites survive an uninstall. You can also edit them, or reset them to the defaults, in [Settings](../../reference/settings/).
 
 ## Read the evidence
 

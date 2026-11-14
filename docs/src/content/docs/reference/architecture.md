@@ -3,7 +3,7 @@ title: How scanning works
 description: Native port scanning and shared framework detection.
 ---
 
-The machine is read on a background isolate, every two seconds. How depends on
+The machine is read on a background isolate, every two seconds by default. How depends on
 the system.
 
 **Windows**, in-process through `dart:ffi` (no `netstat` or PowerShell

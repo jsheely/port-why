@@ -10,4 +10,4 @@ description: Keyboard controls for filtering, refreshing and configuring the por
 | Rescan from scratch | `F5` | `Cmd+R` |
 | Open settings | `Ctrl+,` | `Cmd+,` |
 
-The list also refreshes automatically every two seconds.
+The list also refreshes automatically, every two seconds unless [Settings](../settings/) says otherwise.

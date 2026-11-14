@@ -3,7 +3,7 @@ title: Your first scan
 description: Find a listening port, inspect its owner, and open the project behind it.
 ---
 
-Launch Port Why. The app scans your machine on a background isolate and refreshes the list every two seconds.
+Launch Port Why. The app scans your machine on a background isolate and refreshes the list every two seconds (you can change this in [Settings](../../reference/settings/)).
 
 ## Read the deck
 

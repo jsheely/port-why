@@ -29,7 +29,10 @@ shows the server or container that is really listening instead of
   with) to the top bar, where one click takes you to whatever holds them.
 - **Act on a port**: open its folder in the file manager, or kill the owning
   process (or stop the container).
-- **Live**: the list rescans every two seconds.
+- **Live**: the list rescans every two seconds, or as often as you set.
+- **Settings** (`Ctrl+,`): the scope, order and protocols the list opens
+  with, the refresh interval, background motion, whether to look inside WSL
+  and Docker, and your favourites.
 
 Click a card for the evidence behind it: the full command line, executable,
 working folder, parent process and bind addresses.
@@ -146,7 +149,7 @@ secrets that `packaging/macos/package.sh` lists.
 
 ## How it works
 
-The machine is read on a background isolate, every two seconds. How depends on
+The machine is read on a background isolate, every two seconds by default. How depends on
 the system.
 
 **Windows**, in-process through `dart:ffi` (no `netstat` or PowerShell

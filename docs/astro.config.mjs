@@ -44,6 +44,7 @@ export default defineConfig({
       ] },
       { label: 'Under the hood', items: [
         { label: 'How scanning works', slug: 'reference/architecture' },
+        { label: 'Settings', slug: 'reference/settings' },
         { label: 'Keyboard shortcuts', slug: 'reference/shortcuts' },
         { label: 'Development', slug: 'reference/development' },
       ] },
