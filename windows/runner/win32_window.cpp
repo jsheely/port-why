@@ -282,6 +282,30 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
+    // The placement is saved whenever it settles, not just on close, so it
+    // survives the app ending without its window being destroyed: stopped
+    // from the debugger or Task Manager, or crashing.
+    case WM_ENTERSIZEMOVE:
+      in_size_move_ = true;
+      break;
+
+    case WM_EXITSIZEMOVE:
+      in_size_move_ = false;
+      SaveWindowPlacement(hwnd);
+      break;
+
+    case WM_WINDOWPOSCHANGED: {
+      // Maximizing, restoring, snapping and Win+arrows move the window
+      // without a drag. Until it is shown it is still where it opened.
+      const auto* pos = reinterpret_cast<const WINDOWPOS*>(lparam);
+      if (!in_size_move_ && IsWindowVisible(hwnd) &&
+          (pos->flags & (SWP_NOMOVE | SWP_NOSIZE)) !=
+              (SWP_NOMOVE | SWP_NOSIZE)) {
+        SaveWindowPlacement(hwnd);
+      }
+      break;  // DefWindowProc turns it into WM_SIZE and WM_MOVE.
+    }
+
     case WM_DESTROY:
       SaveWindowPlacement(hwnd);
       window_handle_ = nullptr;

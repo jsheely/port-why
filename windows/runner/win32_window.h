@@ -102,6 +102,10 @@ class Win32Window {
   // Whether |Show| maximizes the window, as it was when last closed.
   bool show_maximized_ = false;
 
+  // Whether the window is being dragged or resized, so its placement is
+  // saved once that ends rather than at every step.
+  bool in_size_move_ = false;
+
   // window handle for top level window.
   HWND window_handle_ = nullptr;
 
