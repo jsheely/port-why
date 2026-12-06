@@ -50,6 +50,11 @@ How much of the backdrop moves.
 - **Reduced**: the same scene, redrawn a third as often.
 - **Off**: nothing moves, and entrances and other flourishes are skipped.
 
+With motion on, a port that opens while the list is up glitches into the deck,
+and the card of a port that closes glitches out before the deck closes up.
+With **Off**, or when more than six ports come or go at once, cards simply
+appear and disappear.
+
 If your system asks for reduced motion (on Windows: **Settings >
 Accessibility > Visual effects > Animation effects** off), nothing moves
 whatever is chosen here.

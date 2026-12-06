@@ -25,6 +25,7 @@ Click a card to expand its full command line, executable, working folder, parent
 
 ## Act on the owner
 
+- Use the browser action to open the port in your default browser. It opens `http://localhost:<port>` (`https` on 443 and 8443), or the bound address when the port listens on only one address. UDP cards have no browser action.
 - Use the folder action to open its working folder in your file manager.
 - Use the star to add a port to your favorites. Favorites appear in the top bar.
 - Use the stop action when you want to end the owning process. Review the confirmation first: a process may own several ports. For Docker cards, the action stops the container.
