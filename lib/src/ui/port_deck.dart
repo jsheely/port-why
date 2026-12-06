@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../state/ports_controller.dart';
 import 'ambient.dart';
 import 'format.dart';
 import 'glass.dart';
+import 'glitch.dart';
 import 'tech_icon.dart';
 import 'theme.dart';
 
@@ -24,6 +26,7 @@ class PortDeck extends StatefulWidget {
     required this.onToggle,
     required this.onKill,
     required this.onOpenFolder,
+    required this.onOpenBrowser,
     required this.onFavorite,
     required this.placeholder,
     this.footerClearance = 0,
@@ -39,6 +42,9 @@ class PortDeck extends StatefulWidget {
   final ValueChanged<PortEntry> onToggle;
   final ValueChanged<PortEntry> onKill;
   final ValueChanged<PortEntry> onOpenFolder;
+
+  /// Opens the card's port in the default browser.
+  final ValueChanged<PortEntry> onOpenBrowser;
 
   /// Adds the card's port to the favourites, or takes it out.
   final ValueChanged<PortEntry> onFavorite;
@@ -78,6 +84,36 @@ class _Arrival {
   static const window = Duration(milliseconds: 900);
 }
 
+/// A card whose port has closed, kept on the deck where it was just long
+/// enough to glitch out.
+class _Ghost {
+  const _Ghost(this.entry, this.index, this.departure);
+
+  final PortEntry entry;
+
+  /// Its place in the deck when it went.
+  final int index;
+  final _Departure departure;
+}
+
+class _Departure {
+  const _Departure(this.at, this._clock);
+
+  /// When the port closed, on the deck's stopwatch.
+  final Duration at;
+  final Stopwatch _clock;
+
+  static const length = Duration(milliseconds: 560);
+
+  /// How far through its exit the card is, from 0 to 1. A card built partway
+  /// (moved to another row, say) picks up from here rather than starting over.
+  double get progress =>
+      ((_clock.elapsed - at).inMicroseconds / length.inMicroseconds).clamp(
+        0.0,
+        1.0,
+      );
+}
+
 class _PortDeckState extends State<PortDeck> {
   static const _minCardWidth = 340.0;
   static const _maxColumns = 4;
@@ -92,10 +128,15 @@ class _PortDeckState extends State<PortDeck> {
   Map<String, _Arrival> _arrivals = {};
   bool _allowsMotion = true;
 
+  /// The cards as last shown, which is where a closed port's card lingers.
+  List<PortEntry> _shown = const [];
+  final _ghosts = <String, _Ghost>{};
+  final _burials = <Timer>[];
+
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_track);
+    widget.controller.addListener(_onChange);
     _track();
   }
 
@@ -103,27 +144,51 @@ class _PortDeckState extends State<PortDeck> {
   void didUpdateWidget(PortDeck old) {
     super.didUpdateWidget(old);
     if (old.controller != widget.controller) {
-      old.controller.removeListener(_track);
-      widget.controller.addListener(_track);
+      old.controller.removeListener(_onChange);
+      widget.controller.addListener(_onChange);
     }
   }
 
   @override
   void dispose() {
-    widget.controller.removeListener(_track);
+    widget.controller.removeListener(_onChange);
+    for (final burial in _burials) {
+      burial.cancel();
+    }
     super.dispose();
   }
 
-  /// Notes which ports are new since the last scan.
-  void _track() {
+  void _onChange() {
+    if (_track()) setState(() {});
+  }
+
+  /// Notes which ports are new since the last scan, and which have closed.
+  /// True when a card has started to leave.
+  bool _track() {
     final controller = widget.controller;
-    if (controller.isLoading) return;
+    if (controller.isLoading) return false;
     final ids = {for (final entry in controller.entries) entry.id};
     final fresh = ids.difference(_known);
+    final gone = _known.difference(ids);
     final announced = _loaded && fresh.length <= _crowd;
+    final departs =
+        _loaded && _allowsMotion && gone.isNotEmpty && gone.length <= _crowd;
     _known = ids;
     _loaded = true;
-    if (fresh.isEmpty) return;
+
+    // A port that came straight back is simply there again.
+    _ghosts.removeWhere((id, _) => ids.contains(id));
+    if (departs) {
+      final departure = _Departure(_stopwatch.elapsed, _stopwatch);
+      for (final (index, entry) in _shown.indexed) {
+        if (gone.contains(entry.id)) {
+          _ghosts[entry.id] = _Ghost(entry, index, departure);
+        }
+      }
+      _bury(departure);
+    }
+    _shown = controller.visible;
+    if (fresh.isEmpty) return departs;
 
     var order = 0;
     _arrivals = {
@@ -135,6 +200,32 @@ class _PortDeckState extends State<PortDeck> {
             announced: announced,
           ),
     };
+    return departs;
+  }
+
+  /// Takes the cards that left together off the deck once they are gone.
+  void _bury(_Departure departure) {
+    _burials.add(
+      Timer(_Departure.length + const Duration(milliseconds: 40), () {
+        if (!mounted) return;
+        setState(
+          () => _ghosts.removeWhere((_, ghost) => ghost.departure == departure),
+        );
+      }),
+    );
+  }
+
+  /// The cards to lay out: the live ones, and the closed ones still leaving
+  /// put back where they were.
+  List<PortEntry> _withGhosts(List<PortEntry> visible) {
+    if (_ghosts.isEmpty) return visible;
+    final cards = [...visible];
+    final ghosts = _ghosts.values.toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    for (final ghost in ghosts) {
+      cards.insert(math.min(ghost.index, cards.length), ghost.entry);
+    }
+    return cards;
   }
 
   /// Hands a card its entrance, once: a card rebuilt elsewhere in the deck
@@ -148,9 +239,10 @@ class _PortDeckState extends State<PortDeck> {
 
   @override
   Widget build(BuildContext context) {
-    final entries = widget.controller.visible;
-    final now = DateTime.now();
     _allowsMotion = Ambient.allowsMotion(context);
+    if (!_allowsMotion) _ghosts.clear();
+    final entries = _withGhosts(widget.controller.visible);
+    final now = DateTime.now();
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -185,6 +277,7 @@ class _PortDeckState extends State<PortDeck> {
                       columns: columns,
                       now: now,
                       takeArrival: _takeArrival,
+                      departureOf: (entry) => _ghosts[entry.id]?.departure,
                     );
                   },
                 ),
@@ -204,6 +297,7 @@ class _DeckRow extends StatelessWidget {
     required this.columns,
     required this.now,
     required this.takeArrival,
+    required this.departureOf,
   });
 
   final PortDeck deck;
@@ -211,6 +305,9 @@ class _DeckRow extends StatelessWidget {
   final int columns;
   final DateTime now;
   final _Arrival? Function(PortEntry entry) takeArrival;
+
+  /// Null for a card whose port is open.
+  final _Departure? Function(PortEntry entry) departureOf;
 
   @override
   Widget build(BuildContext context) {
@@ -230,6 +327,7 @@ class _DeckRow extends StatelessWidget {
                       ? const SizedBox.shrink()
                       : _PortCard(
                           key: ValueKey(entries[slot].id),
+                          departure: departureOf(entries[slot]),
                           entry: entries[slot],
                           os: controller.os,
                           now: now,
@@ -243,6 +341,8 @@ class _DeckRow extends StatelessWidget {
                           onToggle: () => deck.onToggle(entries[slot]),
                           onKill: () => deck.onKill(entries[slot]),
                           onOpenFolder: () => deck.onOpenFolder(entries[slot]),
+                          onOpenBrowser: () =>
+                              deck.onOpenBrowser(entries[slot]),
                           onFavorite: () => deck.onFavorite(entries[slot]),
                         ),
                 ),
@@ -254,7 +354,9 @@ class _DeckRow extends StatelessWidget {
               key: ValueKey('details:${entry.id}'),
               entry: entry,
               os: controller.os,
-              isOpen: deck.expanded.contains(entry.id),
+              isOpen:
+                  deck.expanded.contains(entry.id) &&
+                  departureOf(entry) == null,
               // Where along the row its card sits, as a fraction.
               anchor: (slot + 0.5) / columns,
               onClose: () => deck.onToggle(entry),
@@ -276,9 +378,11 @@ class _PortCard extends StatefulWidget {
     required this.isFavorite,
     required this.killBlockedReason,
     required this.takeArrival,
+    this.departure,
     required this.onToggle,
     required this.onKill,
     required this.onOpenFolder,
+    required this.onOpenBrowser,
     required this.onFavorite,
   });
 
@@ -293,9 +397,13 @@ class _PortCard extends StatefulWidget {
   /// Asked once, as the card is created: how to make an entrance, or null to
   /// simply be there.
   final _Arrival? Function() takeArrival;
+
+  /// Set once the card's port has closed and the card is on its way out.
+  final _Departure? departure;
   final VoidCallback onToggle;
   final VoidCallback onKill;
   final VoidCallback onOpenFolder;
+  final VoidCallback onOpenBrowser;
   final VoidCallback onFavorite;
 
   @override
@@ -313,6 +421,9 @@ class _PortCardState extends State<_PortCard> with TickerProviderStateMixin {
   /// How long a newly opened port keeps glowing.
   static const _flaring = Duration(milliseconds: 2800);
 
+  /// How long a newly opened port's card takes to glitch in.
+  static const _tuningIn = Duration(milliseconds: 620);
+
   /// How much of the card's corner is sliced off.
   static const _cut = 14.0;
 
@@ -320,6 +431,15 @@ class _PortCardState extends State<_PortCard> with TickerProviderStateMixin {
 
   /// From 0 to 1 as the card takes shape.
   late final Animation<double> _form;
+
+  /// From 0 to 1 as a newly opened port's card glitches in.
+  Animation<double> _signal = kAlwaysCompleteAnimation;
+
+  /// From 0 to 1 as a closed port's card glitches out.
+  late final AnimationController _exit = AnimationController(
+    vsync: this,
+    duration: _Departure.length,
+  );
 
   /// The light a newly opened port gives off: up fast, then slowly away.
   late final Animation<double> _flare;
@@ -341,7 +461,16 @@ class _PortCardState extends State<_PortCard> with TickerProviderStateMixin {
       _flare = kAlwaysDismissedAnimation;
     } else if (arrival.announced) {
       _entrance = AnimationController(vsync: this, duration: _flaring);
-      _form = _entrance.drive(_formingWithin(_flaring));
+      // It glitches in rather than rising: there from the start, in pieces.
+      _form = kAlwaysCompleteAnimation;
+      _signal = _entrance.drive(
+        CurveTween(
+          curve: Interval(
+            0,
+            _tuningIn.inMicroseconds / _flaring.inMicroseconds,
+          ),
+        ),
+      );
       _flare = _entrance.drive(
         TweenSequence([
           TweenSequenceItem(
@@ -369,6 +498,13 @@ class _PortCardState extends State<_PortCard> with TickerProviderStateMixin {
       duration: const Duration(milliseconds: 200),
       value: _brightness,
     );
+    _leave();
+  }
+
+  void _leave() {
+    if (widget.departure case final departure? when !_exit.isAnimating) {
+      _exit.forward(from: departure.progress);
+    }
   }
 
   /// The card's forming, as a stretch of a longer animation.
@@ -383,6 +519,13 @@ class _PortCardState extends State<_PortCard> with TickerProviderStateMixin {
     ),
   );
 
+  /// How many frames of the flicker [animation] has been through.
+  /// A card that simply appeared has no length to its entrance, and no
+  /// flicker to count.
+  static int _ticks(AnimationController animation) =>
+      (animation.value * (animation.duration?.inMicroseconds ?? 0)) ~/
+      Glitch.frame.inMicroseconds;
+
   double get _brightness => widget.isExpanded
       ? 1
       : _hovered
@@ -393,6 +536,7 @@ class _PortCardState extends State<_PortCard> with TickerProviderStateMixin {
   void didUpdateWidget(_PortCard old) {
     super.didUpdateWidget(old);
     if (old.isExpanded != widget.isExpanded) _lit.animateTo(_brightness);
+    if (old.departure == null) _leave();
   }
 
   void _setHovered(bool hovered) {
@@ -404,6 +548,7 @@ class _PortCardState extends State<_PortCard> with TickerProviderStateMixin {
   @override
   void dispose() {
     _entrance.dispose();
+    _exit.dispose();
     _lit.dispose();
     _pointer.dispose();
     super.dispose();
@@ -412,6 +557,7 @@ class _PortCardState extends State<_PortCard> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final accent = Neon.of(widget.entry.category);
+    final leaving = widget.departure != null;
     return MouseRegion(
       onEnter: (_) => _setHovered(true),
       onExit: (_) => _setHovered(false),
@@ -421,41 +567,58 @@ class _PortCardState extends State<_PortCard> with TickerProviderStateMixin {
         duration: const Duration(milliseconds: 120),
         curve: Curves.easeOut,
         child: AnimatedBuilder(
-          animation: Listenable.merge([_entrance, _lit]),
+          animation: Listenable.merge([_entrance, _lit, _exit]),
           builder: (context, content) {
             final form = _form.value;
             final lit = _lit.value;
+            final gone = _exit.value;
             return Transform.translate(
               // Rises into place, and lifts a little towards the pointer.
               offset: Offset(0, 18 * (1 - form) - 2 * lit),
               child: Transform.scale(
                 scale: 0.96 + 0.04 * form,
-                child: Glass(
-                  overBackdrop: true,
+                child: Glitch(
+                  // Out: torn apart, then squeezed into a line and gone.
+                  progress: gone > 0
+                      ? 1 - 0.7 * math.min(gone / 0.6, 1)
+                      : _signal.value,
+                  collapse: Curves.easeInCubic.transform(
+                    ((gone - 0.55) / 0.45).clamp(0.0, 1.0),
+                  ),
+                  tick: gone > 0 ? _ticks(_exit) : _ticks(_entrance),
+                  seed: widget.entry.id.hashCode,
+                  shape: const GlassBorder(cut: _cut),
                   accent: accent,
-                  cut: _cut,
-                  strength: form,
-                  emphasis: math.max(lit, _flare.value),
-                  pointer: _pointer,
-                  child: content!,
+                  child: Glass(
+                    overBackdrop: true,
+                    accent: accent,
+                    cut: _cut,
+                    strength: form,
+                    emphasis: math.max(lit, _flare.value),
+                    pointer: _pointer,
+                    child: content!,
+                  ),
                 ),
               ),
             );
           },
           child: FadeTransition(
             opacity: _form,
-            child: InkWell(
-              onTap: widget.onToggle,
-              onHighlightChanged: (pressed) =>
-                  setState(() => _pressed = pressed),
-              // Nothing else keeps the splash inside the card's outline.
-              customBorder: const GlassBorder(cut: _cut),
-              splashColor: accent.withValues(alpha: 0.14),
-              highlightColor: Colors.transparent,
-              hoverColor: Colors.transparent,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-                child: _CardFace(card: widget, accent: accent),
+            child: IgnorePointer(
+              ignoring: leaving,
+              child: InkWell(
+                onTap: widget.onToggle,
+                onHighlightChanged: (pressed) =>
+                    setState(() => _pressed = pressed),
+                // Nothing else keeps the splash inside the card's outline.
+                customBorder: const GlassBorder(cut: _cut),
+                splashColor: accent.withValues(alpha: 0.14),
+                highlightColor: Colors.transparent,
+                hoverColor: Colors.transparent,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                  child: _CardFace(card: widget, accent: accent),
+                ),
               ),
             ),
           ),
@@ -558,6 +721,15 @@ class _CardFace extends StatelessWidget {
               onPressed: card.onFavorite,
             ),
             _CardAction(
+              tooltip: switch (entry.browserUrl) {
+                final url? => 'Open $url',
+                null => 'Browsers do not speak UDP',
+              },
+              icon: Icons.open_in_browser_rounded,
+              color: Neon.green,
+              onPressed: entry.browserUrl == null ? null : card.onOpenBrowser,
+            ),
+            _CardAction(
               tooltip: folder == null ? 'No folder known' : 'Open folder',
               icon: Icons.folder_open_rounded,
               color: Neon.cyan,
@@ -649,7 +821,9 @@ class _CardFace extends StatelessWidget {
 /// The line under the "opened by" name: what it runs on, and where.
 String _techSubtitle(PortEntry entry) {
   final process = entry.process;
-  if (process.container case final container?) return '${container.name} · Docker';
+  if (process.container case final container?) {
+    return '${container.name} · Docker';
+  }
   final stack = entry.tech.stack.isEmpty ? process.name : entry.tech.stack;
   return process.isInWsl ? '$stack · WSL' : stack;
 }
@@ -752,7 +926,7 @@ class _Pair extends StatelessWidget {
   );
 }
 
-/// An icon button with a fixed footprint, so three always fit a card's corner
+/// An icon button with a fixed footprint, so four always fit a card's corner
 /// whatever tap-target padding the platform would otherwise add.
 class _CardAction extends StatelessWidget {
   const _CardAction({

@@ -123,6 +123,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     if (!opened && mounted) _say('${entry.folder} no longer exists.');
   }
 
+  Future<void> _openInBrowser(PortEntry entry) async {
+    final opened = await _controller.openInBrowser(entry);
+    if (!opened && mounted) _say('No browser took ${entry.browserUrl}.');
+  }
+
   Future<void> _kill(PortEntry entry) async {
     final confirmed = await confirmKill(
       context,
@@ -196,6 +201,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                         onToggle: _toggle,
                         onKill: _kill,
                         onOpenFolder: _openFolder,
+                        onOpenBrowser: _openInBrowser,
                         onFavorite: (entry) => _controller.setFavorite(
                           entry.port,
                           !_controller.isFavorite(entry.port),

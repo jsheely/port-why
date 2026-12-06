@@ -51,6 +51,9 @@ class DemoPortRepository implements PortRepository {
 
   @override
   Future<bool> openFolder(String directory) async => true;
+
+  @override
+  Future<bool> openUrl(Uri url) async => true;
 }
 
 const _local = ['127.0.0.1'];

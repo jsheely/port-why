@@ -7,6 +7,7 @@ import 'package:port_why/src/data/favorites_store.dart';
 import 'package:port_why/src/data/settings_store.dart';
 import 'package:port_why/src/models.dart';
 import 'package:port_why/src/ui/ambient.dart';
+import 'package:port_why/src/ui/glitch.dart';
 import 'package:port_why/src/ui/home_page.dart';
 import 'package:port_why/src/ui/tech_icon.dart';
 import 'package:port_why/src/ui/title_bar.dart';
@@ -165,6 +166,31 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(portsShown(tester).first, 9229);
     expect(find.text('6 open ports held by 5 processes'), findsOneWidget);
+  });
+
+  testWidgets('a card opens its port in the browser', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(rowAction(5173, Icons.open_in_browser_rounded));
+    await settle(tester);
+    expect(repository.openedUrls, [Uri.parse('http://localhost:5173')]);
+  });
+
+  testWidgets('a port that closes glitches out, then leaves the deck', (tester) async {
+    await pumpApp(tester);
+    repository.entries = [for (final e in sample()) if (e.port != 8000) e];
+    // Step until the next poll has the port gone from the count.
+    for (var i = 0; i < 40 && find.text('4 open ports held by 3 processes').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('4 open ports held by 3 processes'), findsOneWidget);
+    // Its card is still there for a moment, on its way out.
+    expect(portsShown(tester), contains(8000));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(Glitch), findsWidgets);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(portsShown(tester), [445, 5173, 5174, 5432]);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('with reduced motion the app falls still', (tester) async {

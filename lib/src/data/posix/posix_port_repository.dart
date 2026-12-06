@@ -31,12 +31,20 @@ class PosixPortRepository extends ScanningPortRepository {
   @override
   Future<bool> openFolder(String directory) async {
     if (!await Directory(directory).exists()) return false;
+    return _hand(directory);
+  }
+
+  @override
+  Future<bool> openUrl(Uri url) => _hand('$url');
+
+  /// Passes [target] to whatever the desktop opens such things with.
+  Future<bool> _hand(String target) async {
     try {
       await Process.start(os == HostOs.macos ? '/usr/bin/open' : 'xdg-open', [
-        directory,
+        target,
       ], mode: ProcessStartMode.detached);
     } on ProcessException {
-      // No file manager to hand it to.
+      // No file manager or browser to hand it to.
       return false;
     }
     return true;

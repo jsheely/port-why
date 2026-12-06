@@ -251,6 +251,21 @@ class PortEntry {
   /// True when bound on a wildcard address, i.e. reachable from the network.
   bool get isAllInterfaces => addresses.any((a) => a == '0.0.0.0' || a == '::');
 
+  /// Where a browser on this machine would reach the port: localhost when it
+  /// listens there or everywhere, otherwise the one address it is bound on.
+  /// Null for UDP, which no browser speaks.
+  Uri? get browserUrl {
+    if (protocol != Protocol.tcp) return null;
+    final reachesLocalhost =
+        addresses.isEmpty || isAllInterfaces || addresses.any(_isLoopback);
+    final host = reachesLocalhost ? 'localhost' : addresses.first;
+    final secure = port == 443 || port == 8443;
+    return Uri(scheme: secure ? 'https' : 'http', host: host, port: port);
+  }
+
+  static bool _isLoopback(String address) =>
+      address.startsWith('127.') || address == '::1';
+
   /// Lower-cased text the filter box matches against.
   late final String searchText = [
     '$port',

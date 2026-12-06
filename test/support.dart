@@ -60,6 +60,7 @@ class FakePortRepository implements PortRepository {
 
   final killed = <PortEntry>[];
   final openedFolders = <String>[];
+  final openedUrls = <Uri>[];
   final scans =
       <({bool includeUdp, bool fresh, bool traceWsl, bool traceDocker})>[];
 
@@ -101,6 +102,12 @@ class FakePortRepository implements PortRepository {
   Future<bool> openFolder(String directory) async {
     openedFolders.add(directory);
     return folderExists;
+  }
+
+  @override
+  Future<bool> openUrl(Uri url) async {
+    openedUrls.add(url);
+    return true;
   }
 }
 

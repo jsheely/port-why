@@ -313,6 +313,11 @@ class PortsController extends ChangeNotifier {
     return folder != null && await _repository.openFolder(folder);
   }
 
+  Future<bool> openInBrowser(PortEntry entry) async {
+    final url = entry.browserUrl;
+    return url != null && await _repository.openUrl(url);
+  }
+
   void _recompute() {
     final terms = _query.toLowerCase().split(RegExp(r'\s+'))
       ..removeWhere((term) => term.isEmpty);

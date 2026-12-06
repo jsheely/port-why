@@ -43,6 +43,17 @@ class WindowsPortRepository extends ScanningPortRepository {
     return true;
   }
 
+  @override
+  Future<bool> openUrl(Uri url) async {
+    // The shell's own URL handler: the default browser, with no console
+    // window and no cmd.exe parsing of the URL on the way.
+    await Process.start('rundll32.exe', [
+      'url.dll,FileProtocolHandler',
+      '$url',
+    ], mode: ProcessStartMode.detached);
+    return true;
+  }
+
   static Future<void> _waitUntilClosed(int port) async {
     for (var attempt = 0; attempt < 20; attempt++) {
       if (!win32.tcpListeners().any((endpoint) => endpoint.port == port)) return;

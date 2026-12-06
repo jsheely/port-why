@@ -27,6 +27,9 @@ abstract interface class PortRepository {
 
   /// Opens [directory] in the system file manager. False if it is gone.
   Future<bool> openFolder(String directory);
+
+  /// Opens [url] in the default browser. False if nothing would take it.
+  Future<bool> openUrl(Uri url);
 }
 
 PortRepository createPortRepository() => switch (HostOs.current) {
@@ -57,4 +60,7 @@ class UnsupportedPortRepository implements PortRepository {
 
   @override
   Future<bool> openFolder(String directory) async => false;
+
+  @override
+  Future<bool> openUrl(Uri url) async => false;
 }

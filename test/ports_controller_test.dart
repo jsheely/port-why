@@ -511,6 +511,40 @@ void main() {
       expect(await controller.openFolder(controller.visible.single), isTrue);
       expect(repository.openedFolders, [r'C:\work\shop']);
     });
+
+    test('opening a port in the browser goes to the repository', () async {
+      await load([entry(port: 5173)]);
+      expect(await controller.openInBrowser(controller.visible.single), isTrue);
+      expect(repository.openedUrls, [Uri.parse('http://localhost:5173')]);
+    });
+  });
+
+  group('browser address', () {
+    Uri? urlOf({
+      int port = 3000,
+      List<String> addresses = const ['127.0.0.1'],
+      Protocol protocol = Protocol.tcp,
+    }) => entry(port: port, addresses: addresses, protocol: protocol).browserUrl;
+
+    test('is localhost for loopback and wildcard bindings', () {
+      expect(urlOf(), Uri.parse('http://localhost:3000'));
+      expect(urlOf(addresses: ['::1']), Uri.parse('http://localhost:3000'));
+      expect(urlOf(addresses: ['0.0.0.0', '::']), Uri.parse('http://localhost:3000'));
+    });
+
+    test('is the bound address when only that one is listened on', () {
+      expect(urlOf(addresses: ['192.168.1.20']), Uri.parse('http://192.168.1.20:3000'));
+      expect(urlOf(addresses: ['fe80::1']).toString(), 'http://[fe80::1]:3000');
+    });
+
+    test('is https on the TLS ports', () {
+      expect(urlOf(port: 443), Uri.parse('https://localhost:443'));
+      expect(urlOf(port: 8443), Uri.parse('https://localhost:8443'));
+    });
+
+    test('is absent for UDP', () {
+      expect(urlOf(protocol: Protocol.udp), isNull);
+    });
   });
 }
 
